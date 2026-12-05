@@ -10,7 +10,7 @@ Open `public/index.html` directly, or serve it from the repository root:
 python3 -m http.server 8000 --directory public
 ```
 
-Go to <http://localhost:8000/>. You can link directly to a tab, for example `/#hist-build` or `/#t-decision`. Arrow keys navigate the tab list. No installation, account, external libraries, or uploaded data are required to use the demo.
+Go to <http://localhost:8000/>. You can link directly to a tab, for example `/#hist-build` or `/#t-decision`. Arrow keys navigate the tab list. No installation, account, external libraries, or uploaded data are required to use the demo. The knowledge checkpoint answers require a presenter PIN in the interface. Because the demo is static, this is a presentation cue, not secure access control.
 
 ## Deploy on Vercel
 

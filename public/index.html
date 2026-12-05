@@ -61,7 +61,7 @@ const note=(a,b='')=>({a,b});
 const range=(key,label,min,max,step,value)=>({type:'range',key,label,min,max,step,value});
 const toggle=(key,label,value=false)=>({type:'checkbox',key,label,value});
 const select=(key,label,options,value=options[0][0])=>({type:'select',key,label,options,value});
-const button=(key,label)=>({type:'button',key,label,value:0});
+const button=(key,label,options={})=>({type:'button',key,label,value:0,...options});
 const G=['Start with the records','Describe and visualize','Hypothesis testing','Client ratings and decisions'];
 const tabs=[];
 function add(group,id,label,intro,controls,render){tabs.push({group,id,label,intro,controls,render});}
@@ -99,6 +99,51 @@ function boxShape(a,y,l,q1,m,q3,r,out=[]){return ln(a.px(l),y,a.px(r),y)+ln(a.px
 add(1,'hist-shapes','Compare histogram shapes','Compare 40 routine document checks with 40 mixed walk-in requests on the same axes.',[select('width','Bin width (minutes)',[[5,'5'],[10,'10']])],s=>{const y=Math.max(...histCounts(routine,2.5,s.width,40/s.width),...histCounts(mixed,2.5,s.width,40/s.width))+3;return [cols(histFig('Routine: roughly symmetric',routine,{width:s.width,maxY:y}),histFig('Mixed walk-ins: right-skewed',mixed,{width:s.width,maxY:y})),note('The mixed requests have a long right tail. The routine checks cluster around 20 minutes.','Use the same bin widths and scales when comparing groups. Different bins can make the same data look different.')];});
 const normCDF=x=>{const z=Math.abs(x),t=1/(1+.2316419*z),p=1-Math.exp(-z*z/2)/Math.sqrt(2*Math.PI)*(t*(.319381530+t*(-.356563782+t*(1.781477937+t*(-1.821255978+t*1.330274429)))));return x<0?1-p:p;};
 add(1,'normal','Histogram and normal curve','Inspect a narrow range inside a bin, then overlay a probability model for the next comparable case.',[toggle('hist','Show histogram',true),toggle('curve','Show normal model',false),range('lo','From (minutes)',8,27,1,18),range('hi','To (minutes)',13,37,1,22)],s=>{const lo=Math.min(s.lo,s.hi),hi=Math.max(s.lo,s.hi),p=100*(normCDF((hi-20)/6)-normCDF((lo-20)/6)), observed=routine.filter(x=>x>=lo&&x<hi).length;return [histFig('Routine document checks',routine,{histogram:s.hist,curve:s.curve,lo,hi})+pills([`Recorded in [${lo}, ${hi})`,`${observed} of 40`],...(s.curve?[['Model chance',fmt(p,1)+'%']]:[])),note(s.curve?'The shaded area comes from a normal model with mean 20 min and SD 6 min. It estimates a chance, not another count.':'The histogram counts past cases in bands. To count a smaller interval, look at the original records.',s.curve?'A normal curve is optional. Check its fit and whether future conditions are comparable.':'Turn on the curve to compare the past count with a model-based probability.')];});
+const normalSampleSizes=[10,25,50,100,250,500,1000,2500,5000];
+const lastNormalStage=normalSampleSizes.length-1;
+add(1,'normal-grow','Watch the bell curve emerge',
+  'Start with 10 simulated document checks. Each click keeps the cases you already have and adds more from the same normal model (mean 20 minutes, SD 4 minutes).',[
+  button('stage','Add samples',{action:s=>s.stage++,disabled:s=>s.stage===lastNormalStage}),
+  button('reset','Start over',{action:s=>s.stage=0,disabled:s=>s.stage===0}),
+  button('draw','New simulation',{action:s=>{s.draw++;s.stage=0;}}),
+  toggle('points','Show individual data points')
+],s=>{
+  const n=normalSampleSizes[s.stage], r=rng(45+s.draw), center=20, spread=4;
+  const min=0,max=40,width=2,lo=18,hi=22;
+  // Starting from the same seed keeps earlier observations when adding samples.
+  const data=Array.from({length:n},()=>center+spread*normal(r));
+  const counts=histCounts(data,min,width,(max-min)/width);
+  const density=count=>count/(n*width);
+  const model=x=>Math.exp(-.5*((x-center)/spread)**2)/(spread*Math.sqrt(2*Math.PI));
+  const tickCount=Math.max(4,Math.ceil(density(Math.max(...counts))/.05));
+  const stripHeight=s.points?58:0;
+  const a=axes({min,max,ymax:tickCount*.05,xt:[0,10,20,30,40],h:290+stripHeight,b:54+stripHeight,
+    yt:Array.from({length:tickCount+1},(_,i)=>i*.05),yf:y=>fmt(y,2),
+    xlabel:'Processing time (minutes)',ylabel:'Density (per minute)'});
+  const bars=counts.map((count,i)=>{
+    const left=min+i*width,right=left+width;
+    return count?rect(a.px(left),a.py(density(count)),a.px(right)-a.px(left),a.py(0)-a.py(density(count)),
+      left>=lo&&right<=hi?gold:pale,green,`${left} to under ${right} min: ${count} cases (${fmt(100*count/n,1)}%)`):'';
+  }).join('');
+  let cases='';
+  if(s.points){
+    const top=a.py(0)+32, radius=n<=100?3:n<=500?2.3:1.6, opacity=n<=100?.9:n<=500?.6:.3;
+    // Spread dots over rows for visibility without changing their exact x positions.
+    const dots=data.map((x,i)=>x<min||x>=max?'':dot(a.px(x),top+5+5*(i%8),green,radius,
+      n<=100?`Case ${i+1}: ${fmt(x,1)} min`:'','none')).join('');
+    cases=rect(a.px(min),top,a.px(max)-a.px(min),45,'#f4f7f4','none','',4)+
+      text(a.px(min)-8,top+27,'Cases','end')+`<g class="case-points" fill-opacity="${opacity}">${dots}</g>`;
+  }
+  const observed=counts.slice((lo-min)/width,(hi-min)/width).reduce((total,count)=>total+count,0);
+  const chance=normCDF((hi-center)/spread)-normCDF((lo-center)/spread);
+  const outside=n-sum(counts);
+  return [plot('One growing sample against a fixed normal model',a,bars+a.poly(points(min,max,model),purple)+cases)+
+    legend(['Histogram',pale],['18 to under 22 minutes',gold],['Normal model',purple],...(s.points?[['One dot per case',green]]:[]))+
+    `<div role="status">${pills(['Sample size',n.toLocaleString()],['18 to under 22 min in the sample',`${observed} of ${n} (${fmt(100*observed/n,1)}%)`],['Model chance for that range',`${fmt(100*chance,1)}%`],...(outside?[['Cases outside the chart',outside]]:[]))}</div>`,
+    note((s.points?'Each dot is one case. Read its time from left to right; the rows just keep dots apart. ':'')+
+      'Small samples produce uneven bars. As the sample grows, the share in each bin tends to get closer to the area under the curve over that bin, though it can wobble along the way.',
+      'When a bell curve fits the data, its area estimates the chance that the next comparable case falls in a given range. More data reveal the underlying shape; they do not make non-normal data normal.')];
+});
 add(1,'aligned','Histogram and box plot','The same 40 routine checks can be shown as bars, a model curve, and a box plot on one time scale.',[toggle('hist','Show histogram',true),toggle('curve','Overlay normal curve',true),toggle('box','Show aligned box plot',true)],s=>[histFig('Same times, different summaries',routine,{histogram:s.hist,curve:s.curve,box:s.box,lo:20,hi:20})+pills(['Median','20 min'],['Middle half','16 to 24 min'],['Whiskers','6 and 34 min']),note('The bars show shape; the box summarizes the original cases, not the bell curve.','The center line marks the median. The width from 16 to 24 is the interquartile range.')]);
 add(1,'box','Compare box plots','Compare the median and middle half of each desk’s times. The example uses Tukey whiskers and quartiles that include the median in each half for these odd-sized samples.',[toggle('points','Show individual cases',false)],s=>{const a=axes({min:10,max:43,xt:[10,15,20,25,30,35,40],ymax:2.5,h:245,xlabel:'Processing time (minutes)'});let b=boxShape(a,a.py(1.82),16,18,20,22,24)+boxShape(a,a.py(.9),12,15,15,18,18,[40])+text(a.px(10),a.py(2.14),'Desk A','start')+text(a.px(10),a.py(1.23),'Desk B','start');if(s.points)b+=strip(a,deskA,1.5)+strip(a,deskB,.46,amber);return [plot('Typical times and unusual cases',a,b)+legend(['Median',purple],['Flagged 40-minute case',gold]),note('Desk B has a shorter median (15 vs. 20 minutes), but one unusually long case.','Flagged points are worth checking, not automatically deleting.')];});
 const chartGuide=[['Bar chart','Compare categories','Help-desk inquiries by service','bar'],['Pie chart','Simple shares of one whole','Walk-in versus online','pie'],['Histogram','See how numeric values are spread','Processing-time distribution','hist-build'],['Box plot','Compare medians and middle halves','Wait times across desks','box'],['Scatterplot','Compare two numeric variables','Queue length vs. wait','scatter'],['Line chart','Track changes in time order','Monthly Hajj inquiries','line'],['Heatmap','Spot peaks across two dimensions','Walk-ins by day and hour','heatmap']];
@@ -189,7 +234,7 @@ add(3,'workflow','Service workflow','Turn one operational question into a one-pa
 // Tabs use a roving tabindex. Re-render charts, not controls, when a value changes.
 const state=tabs.map(tab=>Object.fromEntries(tab.controls.map(c=>[c.key,c.value])));
 let current=-1;
-function draw(){const tab=tabs[current],s=state[current], [html,explanation]=tab.render(s);$('visual').innerHTML=html;$('notes').innerHTML=`<p><span class="label">What to notice:</span> ${esc(explanation.a)}</p>${explanation.b?`<p>${esc(explanation.b)}</p>`:''}`;}
+function draw(){const tab=tabs[current],s=state[current], [html,explanation]=tab.render(s);$('visual').innerHTML=html;$('notes').innerHTML=`<p><span class="label">What to notice:</span> ${esc(explanation.a)}</p>${explanation.b?`<p>${esc(explanation.b)}</p>`:''}`;tab.controls.forEach(c=>{if(c.disabled)$('control-'+c.key).disabled=c.disabled(s);});}
 // Presenter cues for this static, offline demo; not server-side authentication.
 const checkpointPINs={
   'checkpoint-sampling':'0192',
@@ -224,7 +269,16 @@ function checkpointGate(node,s,expectedPIN){
   node.append(form);
 }
 function controls(){const node=$('controls');node.replaceChildren();const tab=tabs[current],s=state[current];tab.controls.forEach(c=>{
-  if(c.type==='button'){const b=document.createElement('button');b.type='button';b.textContent=c.label;b.onclick=()=>{if(tab.id==='matrix'&&c.key==='open'){go(tabs.findIndex(x=>x.id===s.chart),true);return;}if(c.key==='addRun'){const slider=$('control-runs');slider.value=Math.min(Number(slider.max),Number(slider.value)+1);slider.dispatchEvent(new Event('input'));return;}s[c.key]++;draw();};node.append(b);return;}
+  if(c.type==='button'){
+    const b=document.createElement('button');b.type='button';b.id='control-'+c.key;b.textContent=c.label;
+    b.onclick=()=>{
+      if(tab.id==='matrix'&&c.key==='open'){go(tabs.findIndex(x=>x.id===s.chart),true);return;}
+      if(c.key==='addRun'){const slider=$('control-runs');slider.value=Math.min(Number(slider.max),Number(slider.value)+1);slider.dispatchEvent(new Event('input'));return;}
+      if(c.action)c.action(s);else s[c.key]++;
+      draw();
+    };
+    node.append(b);return;
+  }
   const wrapper=document.createElement('label');wrapper.className='control';const name=document.createElement('span');name.textContent=c.label;
   const input=document.createElement(c.type==='select'?'select':'input'), output=document.createElement('output');
   input.id='control-'+c.key;wrapper.htmlFor=input.id;output.htmlFor=input.id;wrapper.append(name,input);

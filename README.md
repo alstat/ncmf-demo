@@ -1,6 +1,6 @@
 # NCMF interactive statistics workshop
 
-A browser companion to the NCMF Beamer deck. It uses fictional examples to illustrate sampling, chart selection, hypothesis testing, correlation, regression, approvals, and demand forecasting. The eight hypothesis-testing tabs follow the presentation from the raw cases to a two-sided decision. Move sliders, rerun simulations, or reveal answers to teach each concept at your own pace.
+A browser companion to the NCMF Beamer deck. It uses fictional examples to illustrate sampling, chart selection, hypothesis testing, correlation, regression, approvals, and demand forecasting. The eight hypothesis-testing tabs follow the presentation from the raw cases to a two-sided decision. Move sliders, rerun simulations, toggle the histogram in bell-curve illustrations, or reveal answers to teach each concept at your own pace.
 
 ## Preview
 
